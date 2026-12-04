@@ -46,8 +46,13 @@ jobs:
       run: |
         FULL_VERSION=$(./findversion.sh)
         RELEASE_DATE=$(TZ='UTC' date +"%Y-%m-%d %H:%M UTC")
-        VERSION=$(echo "${FULL_VERSION}" | cut -f 1 -d$'\t')
+        VERSION=$(echo "${FULL_VERSION}" | cut -f 1 -d$'\t' | grep -E "^([0-9]+\.)*[0-9]+(-.+)?$")
         IS_TAG=$(echo "${FULL_VERSION}" | cut -f 5 -d$'\t')
+
+        if [ -z "${VERSION}" ]; then
+          echo "Incorrect format for version"
+          exit 1
+        fi
 
         # If we run on "schedule" / "workflow-dispatch", we are producting a nightly.
         # Otherwise it is a release.
