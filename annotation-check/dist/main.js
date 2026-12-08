@@ -24580,7 +24580,7 @@ async function run() {
     });
     for (const annotation of annotations.data) {
       let message = `${annotation.path}:${annotation.start_line} - ${annotation.message}`;
-      if (annotation.path === ".github" && (annotation.annotation_level === "warning" || annotation.annotation_level === "notice")) {
+      if (annotation.path === ".github" && annotation.start_column === null) {
         message += " (ignored)";
       } else {
         count += 1;
