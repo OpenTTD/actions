@@ -23,25 +23,38 @@ async function run(): Promise<void> {
     throw new Error("Couldn't find check_suite_id for current run")
   }
 
-  const list_runs = await octokit.rest.checks.listForSuite({
+  const check_runs = await octokit.paginate(octokit.rest.checks.listForSuite, {
     owner,
     repo,
-    check_suite_id: check_suite.data.check_suite_id
+    check_suite_id: check_suite.data.check_suite_id,
+    filter: 'all',
+    per_page: 100
   })
+
+  const all_annotations = new Map()
+
+  for (const check_run of check_runs) {
+    if (check_run.output.annotations_count === 0) continue
+    if (all_annotations.has(check_run.name)) continue
+    const annotations = await octokit.paginate(octokit.rest.checks.listAnnotations, {
+      owner,
+      repo,
+      check_run_id: check_run.id,
+      per_page: 100
+    })
+    if (annotations.some(({message}) => `${message}`.match(/^(No|\d+) annotation\(?s\)? found$/) !== null)) {
+      annotations.length = 0
+    }
+    all_annotations.set(check_run.name, annotations)
+  }
 
   core.info('Overview of jobs:')
 
   let count = 0
-  for (const check_run of list_runs.data.check_runs) {
-    if (check_run.output.annotations_count === 0) continue
-    core.startGroup(`${check_run.name}`)
-    const annotations = await octokit.rest.checks.listAnnotations({
-      owner,
-      repo,
-      check_run_id: check_run.id
-    })
-
-    for (const annotation of annotations.data) {
+  for (const [name, annotations] of all_annotations) {
+    if (annotations.length === 0) continue
+    core.startGroup(name)
+    for (const annotation of annotations) {
       let message = `${annotation.path}:${annotation.start_line} - ${annotation.message}`
       if (
         annotation.path === '.github' &&
