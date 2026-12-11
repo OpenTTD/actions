@@ -23,33 +23,62 @@ async function run(): Promise<void> {
     throw new Error("Couldn't find check_suite_id for current run")
   }
 
-  const list_runs = await octokit.rest.checks.listForSuite({
+  const check_runs = await octokit.paginate(octokit.rest.checks.listForSuite, {
     owner,
     repo,
-    check_suite_id: check_suite.data.check_suite_id
+    check_suite_id: check_suite.data.check_suite_id,
+    filter: 'all',
+    per_page: 100
   })
+
+  const all_annotations = new Map()
+
+  for (const check_run of check_runs) {
+    if (check_run.output.annotations_count === 0) continue
+    if (all_annotations.has(check_run.name)) continue
+    const annotations = await octokit.paginate(octokit.rest.checks.listAnnotations, {
+      owner,
+      repo,
+      check_run_id: check_run.id,
+      per_page: 100
+    })
+    if (annotations.some(({message}) => `${message}`.match(/^(No|\d+) annotation\(?s\)? found$/) !== null)) {
+      annotations.length = 0
+    }
+    all_annotations.set(check_run.name, annotations)
+  }
 
   core.info('Overview of jobs:')
 
   let count = 0
-  for (const check_run of list_runs.data.check_runs) {
-    if (check_run.output.annotations_count === 0) continue
-    core.startGroup(`${check_run.name}`)
-    const annotations = await octokit.rest.checks.listAnnotations({
-      owner,
-      repo,
-      check_run_id: check_run.id
-    })
-
-    for (const annotation of annotations.data) {
-      let message = `${annotation.path}:${annotation.start_line} - ${annotation.message}`
-      if (annotation.path === '.github' && annotation.start_column === null) {
+  for (const [name, annotations] of all_annotations) {
+    if (annotations.length === 0) continue
+    core.startGroup(name)
+    for (const annotation of annotations) {
+      const message = `${annotation.path}:${annotation.start_line} - ${annotation.message}`
+      if (
+        annotation.path === '.github' &&
+        annotation.start_column === null &&
+        (annotation.annotation_level === 'warning' || annotation.annotation_level === 'notice')
+      ) {
         // Ignore warning/notice annotations to do with the CI. Likely *-latest upgrade notices
-        message += ' (ignored)'
+        core.info(`${message} (ignored)`)
       } else {
         count += 1
+        switch (annotation.annotation_level) {
+          case 'warning':
+            core.warning(message)
+            break
+          case 'notice':
+            core.notice(message)
+            break
+          case 'failure':
+            core.error(message)
+            break
+          default:
+            core.info(message)
+        }
       }
-      core.info(message)
     }
     core.endGroup()
   }

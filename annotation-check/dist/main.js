@@ -20370,6 +20370,12 @@ function setFailed(message) {
 function error(message, properties = {}) {
   issueCommand("error", toCommandProperties(properties), message instanceof Error ? message.toString() : message);
 }
+function warning(message, properties = {}) {
+  issueCommand("warning", toCommandProperties(properties), message instanceof Error ? message.toString() : message);
+}
+function notice(message, properties = {}) {
+  issueCommand("notice", toCommandProperties(properties), message instanceof Error ? message.toString() : message);
+}
 function info(message) {
   process.stdout.write(message + os3.EOL);
 }
@@ -24563,29 +24569,53 @@ async function run() {
   if (check_suite.data.check_suite_id === void 0) {
     throw new Error("Couldn't find check_suite_id for current run");
   }
-  const list_runs = await octokit.rest.checks.listForSuite({
+  const check_runs = await octokit.paginate(octokit.rest.checks.listForSuite, {
     owner,
     repo,
-    check_suite_id: check_suite.data.check_suite_id
+    check_suite_id: check_suite.data.check_suite_id,
+    filter: "all",
+    per_page: 100
   });
-  info("Overview of jobs:");
-  let count = 0;
-  for (const check_run of list_runs.data.check_runs) {
+  const all_annotations = /* @__PURE__ */ new Map();
+  for (const check_run of check_runs) {
     if (check_run.output.annotations_count === 0) continue;
-    startGroup(`${check_run.name}`);
-    const annotations = await octokit.rest.checks.listAnnotations({
+    if (all_annotations.has(check_run.name)) continue;
+    const annotations = await octokit.paginate(octokit.rest.checks.listAnnotations, {
       owner,
       repo,
-      check_run_id: check_run.id
+      check_run_id: check_run.id,
+      per_page: 100
     });
-    for (const annotation of annotations.data) {
-      let message = `${annotation.path}:${annotation.start_line} - ${annotation.message}`;
-      if (annotation.path === ".github" && annotation.start_column === null) {
-        message += " (ignored)";
+    if (annotations.some(({ message }) => `${message}`.match(/^(No|\d+) annotation\(?s\)? found$/) !== null)) {
+      annotations.length = 0;
+    }
+    all_annotations.set(check_run.name, annotations);
+  }
+  info("Overview of jobs:");
+  let count = 0;
+  for (const [name, annotations] of all_annotations) {
+    if (annotations.length === 0) continue;
+    startGroup(name);
+    for (const annotation of annotations) {
+      const message = `${annotation.path}:${annotation.start_line} - ${annotation.message}`;
+      if (annotation.path === ".github" && annotation.start_column === null && (annotation.annotation_level === "warning" || annotation.annotation_level === "notice")) {
+        info(`${message} (ignored)`);
       } else {
         count += 1;
+        switch (annotation.annotation_level) {
+          case "warning":
+            warning(message);
+            break;
+          case "notice":
+            notice(message);
+            break;
+          case "failure":
+            error(message);
+            break;
+          default:
+            info(message);
+        }
       }
-      info(message);
     }
     endGroup();
   }
