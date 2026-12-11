@@ -55,18 +55,30 @@ async function run(): Promise<void> {
     if (annotations.length === 0) continue
     core.startGroup(name)
     for (const annotation of annotations) {
-      let message = `${annotation.path}:${annotation.start_line} - ${annotation.message}`
+      const message = `${annotation.path}:${annotation.start_line} - ${annotation.message}`
       if (
         annotation.path === '.github' &&
         annotation.start_column === null &&
         (annotation.annotation_level === 'warning' || annotation.annotation_level === 'notice')
       ) {
         // Ignore warning/notice annotations to do with the CI. Likely *-latest upgrade notices
-        message += ' (ignored)'
+        core.info(`${message} (ignored)`)
       } else {
         count += 1
+        switch (annotation.annotation_level) {
+          case 'warning':
+            core.warning(message)
+            break
+          case 'notice':
+            core.notice(message)
+            break
+          case 'failure':
+            core.error(message)
+            break
+          default:
+            core.info(message)
+        }
       }
-      core.info(message)
     }
     core.endGroup()
   }
