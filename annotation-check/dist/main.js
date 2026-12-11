@@ -20370,6 +20370,12 @@ function setFailed(message) {
 function error(message, properties = {}) {
   issueCommand("error", toCommandProperties(properties), message instanceof Error ? message.toString() : message);
 }
+function warning(message, properties = {}) {
+  issueCommand("warning", toCommandProperties(properties), message instanceof Error ? message.toString() : message);
+}
+function notice(message, properties = {}) {
+  issueCommand("notice", toCommandProperties(properties), message instanceof Error ? message.toString() : message);
+}
 function info(message) {
   process.stdout.write(message + os3.EOL);
 }
@@ -24591,13 +24597,25 @@ async function run() {
     if (annotations.length === 0) continue;
     startGroup(name);
     for (const annotation of annotations) {
-      let message = `${annotation.path}:${annotation.start_line} - ${annotation.message}`;
+      const message = `${annotation.path}:${annotation.start_line} - ${annotation.message}`;
       if (annotation.path === ".github" && annotation.start_column === null && (annotation.annotation_level === "warning" || annotation.annotation_level === "notice")) {
-        message += " (ignored)";
+        info(`${message} (ignored)`);
       } else {
         count += 1;
+        switch (annotation.annotation_level) {
+          case "warning":
+            warning(message);
+            break;
+          case "notice":
+            notice(message);
+            break;
+          case "failure":
+            error(message);
+            break;
+          default:
+            info(message);
+        }
       }
-      info(message);
     }
     endGroup();
   }
