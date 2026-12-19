@@ -24598,7 +24598,7 @@ async function run() {
     });
     for (const annotation of annotations) {
       const message = `${annotation.path}:${annotation.start_line} - ${annotation.message}`;
-      if (annotation.path === ".github" && annotation.start_column === null && (annotation.annotation_level === "warning" || annotation.annotation_level === "notice")) {
+      if (annotation.path === ".github" && annotation.start_column === null && check_run.conclusion === "success") {
         info(`${message} (ignored)`);
       } else {
         count += 1;

@@ -58,11 +58,7 @@ async function run(): Promise<void> {
     })
     for (const annotation of annotations) {
       const message = `${annotation.path}:${annotation.start_line} - ${annotation.message}`
-      if (
-        annotation.path === '.github' &&
-        annotation.start_column === null &&
-        (annotation.annotation_level === 'warning' || annotation.annotation_level === 'notice')
-      ) {
+      if (annotation.path === '.github' && annotation.start_column === null && check_run.conclusion === 'success') {
         // Ignore warning/notice annotations to do with the CI. Likely *-latest upgrade notices
         core.info(`${message} (ignored)`)
       } else {
